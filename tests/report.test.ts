@@ -1,23 +1,37 @@
-import { describe, expect, it } from 'vitest';
-import { summarizeResults, toMarkdownReport } from '../src/report.js';
-import type { CheckResult } from '../src/types.js';
+import { generateBugReport } from "../src/report.js";
+import { describe, it, expect } from "vitest";
 
-const results: CheckResult[] = [
-  { id: 'git', label: 'Git', status: 'pass', message: 'git version 2.50.1' },
-  { id: 'docker', label: 'Docker', status: 'fail', message: 'Docker is not running', suggestion: 'Start Docker Desktop and retry.' },
-  { id: 'openai-key', label: 'OPENAI_API_KEY', status: 'warn', message: 'Missing optional key', suggestion: 'Set it only if you use OpenAI.' }
-];
-
-describe('reporting', () => {
-  it('summarizes pass, warn, and fail counts', () => {
-    expect(summarizeResults(results)).toEqual({ pass: 1, warn: 1, fail: 1, skipped: 0 });
+describe("generateBugReport", () => {
+  it("returns valid markdown with expected sections", async () => {
+    const report = await generateBugReport();
+    expect(report).toContain("## System Summary");
+    expect(report).toContain("## Diagnostic Results");
+    expect(report).toContain("## Reproduction Checklist");
+    expect(report).toContain("## Environment Summary");
   });
 
-  it('renders a markdown report with suggestions', () => {
-    const markdown = toMarkdownReport(results, { appName: 'Local AI Doctor', generatedAt: new Date('2026-01-02T03:04:05Z') });
+  it("does not include raw API key values", async () => {
+    const report = await generateBugReport();
+    // Should not contain patterns like "key: sk-abc123" or "token=secret123"
+    const apiKeyPattern = /(?:api[_-]?key|token|secret)\s*[:=]\s*\S{10,}/gi;
+    const matches = report.match(apiKeyPattern);
+    if (matches) {
+      // If any match exists, it must contain [REDACTED]
+      matches.forEach((m) => {
+        expect(m.toLowerCase()).toContain("[redacted]");
+      });
+    }
+  });
 
-    expect(markdown).toContain('# Local AI Doctor Report');
-    expect(markdown).toContain('| ❌ | Docker | Docker is not running | Start Docker Desktop and retry. |');
-    expect(markdown).toContain('Generated at: 2026-01-02T03:04:05.000Z');
+  it("includes Node.js version and platform info", async () => {
+    const report = await generateBugReport();
+    expect(report).toContain(process.version);
+    expect(report).toContain(process.platform);
+  });
+
+  it("includes timestamp", async () => {
+    const report = await generateBugReport();
+    // ISO timestamp pattern
+    expect(report).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   });
 });
